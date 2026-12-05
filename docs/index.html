@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0D1117">
+<meta name="theme-color" content="#151b19">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="The Scribe">
@@ -500,6 +500,28 @@ code { font-size: 12px; overflow-wrap: anywhere; color: var(--accent); backgroun
 }
 .stat-card .stat-num { font-size: 26px; font-weight: 700; color: var(--ink); }
 .stat-card .stat-lbl { font-size: 11px; color: var(--ink-subtle); text-transform: uppercase; letter-spacing: .06em; margin-top: 2px; }
+
+/* Compass-inspired candidate: presentation only; no remote font requests. */
+:root {
+ color-scheme: dark;
+ --bg-primary:#151b19; --bg-secondary:#1b231f; --bg-card:#202923; --bg-input:#111713;
+ --ink:#e3dfd4; --ink-muted:#b0b8a8; --ink-subtle:#a1ad9b;
+ --border:#51594b; --border-muted:#414d40;
+ --accent:#d4c29b; --accent-dim:rgba(212,194,155,.16); --focus:#d4c29b;
+}
+body { font-family:system-ui,sans-serif; }
+.bar h1 { font-family:Cinzel,Georgia,serif; text-transform:uppercase; letter-spacing:.13em; color:var(--accent); }
+.bar-brand .brand-dot { border-radius:2px; transform:rotate(45deg); }
+.hero h2,.step h2,.sub { font-family:"Cormorant Garamond",Georgia,serif; font-weight:600; }
+.hero { background:linear-gradient(135deg,var(--bg-card),var(--bg-secondary)); }
+.clock,.stat-num,.ts { font-family:"JetBrains Mono",monospace; }
+.btn.primary { color:#151b19; }
+.btn.primary:hover { background:#e5d6b5; border-color:#e5d6b5; }
+.btn,.hero,.stat-card,.spk,.ai { border-radius:8px; }
+.section-h,.settings legend { color:var(--accent); letter-spacing:.12em; }
+@media(min-width:900px) { #app { max-width:900px; } }
+@media(prefers-reduced-motion:reduce) { .bar-fill.indet { animation:none; } }
+
 </style>
 </head>
 <body>
