@@ -1,0 +1,17 @@
+{
+  "name": "audio-notes",
+  "version": "1.0.0",
+  "description": "Audio note recorder with AI meeting summaries",
+  "scripts": {
+    "build": "rm -rf dist && mkdir -p dist && cp static/* dist/ && esbuild src/app.js --bundle --minify --format=iife --target=es2020,safari15 --outfile=dist/app.js && rm -rf docs && cp -r dist docs && touch docs/.nojekyll",
+    "start": "node server.mjs"
+  },
+  "license": "ISC",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
+    "docx": "^9.16.2",
+    "esbuild": "^0.28.2"
+  },
+  "private": true,
+  "type": "module"
+}
