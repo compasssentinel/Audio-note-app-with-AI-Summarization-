@@ -1,12 +1,12 @@
 {
-  "name": "Audio Notes",
-  "short_name": "Audio Notes",
-  "description": "Record meetings and voice notes, then get a Word summary and action plan.",
+  "name": "The Scribe",
+  "short_name": "The Scribe",
+  "description": "Record meetings and voice notes, then get a Word summary and prioritized action plan.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#ffffff",
-  "theme_color": "#ffffff",
+  "background_color": "#0D1117",
+  "theme_color": "#0D1117",
   "icons": [
     { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" },
     { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },

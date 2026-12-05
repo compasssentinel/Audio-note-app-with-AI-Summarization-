@@ -1,118 +1,134 @@
-// Meeting summary + action plan via the Claude API (structured JSON output).
 import Anthropic from '@anthropic-ai/sdk';
 
-const str = { type: 'string' };
-const SCHEMA = {
-  type: 'object',
-  additionalProperties: false,
-  required: ['title', 'summary', 'key_points', 'decisions', 'action_items', 'open_questions', 'speaker_highlights'],
-  properties: {
-    title: { type: 'string', description: 'Short descriptive meeting title' },
-    summary: { type: 'string', description: 'Executive summary, 1-3 short paragraphs separated by blank lines' },
-    key_points: { type: 'array', items: str },
-    decisions: {
-      type: 'array',
-      items: {
-        type: 'object',
-        additionalProperties: false,
-        required: ['decision', 'made_by'],
-        properties: { decision: str, made_by: { type: 'string', description: 'Name, or "Group"' } },
-      },
-    },
-    action_items: {
-      type: 'array',
-      items: {
-        type: 'object',
-        additionalProperties: false,
-        required: ['owner', 'task', 'due', 'priority', 'source'],
-        properties: {
-          owner: { type: 'string', description: 'Speaker name responsible, or "Unassigned"' },
-          task: { type: 'string', description: 'Concrete action starting with a verb' },
-          due: { type: 'string', description: 'Due date/timeframe as stated, or "Not stated"' },
-          priority: { type: 'string', enum: ['High', 'Medium', 'Low'] },
-          source: { type: 'string', description: 'Timestamp [mm:ss] and brief basis in the discussion' },
-        },
-      },
-    },
-    open_questions: { type: 'array', items: str },
-    speaker_highlights: {
-      type: 'array',
-      items: {
-        type: 'object',
-        additionalProperties: false,
-        required: ['speaker', 'points'],
-        properties: { speaker: str, points: { type: 'array', items: str } },
-      },
-    },
-  },
-};
-
-const SYSTEM = `You write meeting minutes and action plans from diarized transcripts.
-Rules:
-- Use only what was said. Do not invent facts, owners, or dates. If an owner or due date was not stated or clearly implied, use "Unassigned" or "Not stated".
-- Attribute action items to the speaker who committed to them or was explicitly asked and agreed. Use the speaker names exactly as given.
-- Each action item: one concrete task starting with a verb, with the timestamp it came from.
-- Priority: High if tied to a deadline, blocker, or explicit urgency; Low if optional or "nice to have"; otherwise Medium.
-- Transcripts contain recognition errors; interpret sensibly, but do not guess at unclear names or numbers—flag them as open questions instead.
-- For a single-speaker recording (a voice memo), treat the speaker's own intentions as action items owned by them.
-- Plain business English. No filler.`;
-
 export function fmtTime(ms) {
-  const s = Math.floor((ms || 0) / 1000);
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const sec = String(s % 60).padStart(2, '0');
-  return h ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`;
+  const s = Math.floor(ms / 1000);
+  const m = Math.floor(s / 60);
+  const h = Math.floor(m / 60);
+  if (h) return `${h}:${String(m % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+  return `${m}:${String(s % 60).padStart(2, '0')}`;
 }
 
 export function transcriptText(utterances, names) {
   return utterances.map((u) => `[${fmtTime(u.start)}] ${names[u.speaker] || `Speaker ${u.speaker}`}: ${u.text}`).join('\n');
 }
 
+const SCHEMA = {
+  type: 'object',
+  required: ['title', 'summary', 'key_points', 'decisions', 'action_items', 'open_questions', 'speaker_highlights'],
+  additionalProperties: false,
+  properties: {
+    title: { type: 'string', description: 'Concise meeting title (max 10 words)' },
+    summary: { type: 'string', description: 'Executive summary: purpose, outcome, and key themes (3–6 sentences)' },
+    key_points: { type: 'array', items: { type: 'string' }, description: 'Most important facts or updates discussed' },
+    decisions: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['decision', 'made_by'],
+        additionalProperties: false,
+        properties: {
+          decision: { type: 'string' },
+          made_by: { type: 'string' },
+        },
+      },
+    },
+    action_items: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['owner', 'task', 'due', 'priority', 'source'],
+        additionalProperties: false,
+        properties: {
+          owner: { type: 'string', description: 'Full name of person responsible' },
+          task: { type: 'string', description: 'Clear, actionable description of what must be done' },
+          due: { type: 'string', description: 'Deadline stated in meeting, e.g. "Friday" or "EOD Monday", else "Not stated"' },
+          priority: {
+            type: 'string',
+            enum: ['P1', 'P2', 'P3', 'P4'],
+            description: 'P1=Critical/Do Today, P2=Urgent/This Week, P3=Important/Soon, P4=Track/Backlog',
+          },
+          source: { type: 'string', description: 'Timestamp [mm:ss] and brief basis for the action item' },
+        },
+      },
+    },
+    open_questions: { type: 'array', items: { type: 'string' }, description: 'Unresolved questions or items needing follow-up' },
+    speaker_highlights: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['speaker', 'points'],
+        additionalProperties: false,
+        properties: {
+          speaker: { type: 'string' },
+          points: { type: 'array', items: { type: 'string' } },
+        },
+      },
+    },
+  },
+};
+
+const SYSTEM = `You are a professional meeting intelligence assistant. Analyze meeting transcripts and extract structured intelligence with precision.
+
+## Priority Classification Framework
+Every action item must be assigned a priority using this framework:
+
+**P1 — Critical / Do Today**
+Immediate threats to operations, compliance, patient safety, revenue, or key relationships. Missed deadlines with serious consequences. Issues already past due.
+
+**P2 — Urgent / This Week**
+Time-sensitive items with near-term impact. Commitments made in the meeting with explicit short deadlines. Blockers to critical work.
+
+**P3 — Important / Soon**
+Important but not immediately urgent. Items that have consequences if not addressed within 2–4 weeks. Standard project deliverables.
+
+**P4 — Track / Backlog**
+Useful to do but no defined urgency. Nice-to-haves, long-range items, things to revisit in a future meeting.
+
+## Instructions
+- Assign priority based on operational urgency, not speaker enthusiasm
+- Extract every committed action item with owner attribution
+- Use real speaker names from the transcript where provided
+- Source timestamps must reference the actual transcript timecode
+- Err toward P1/P2 for healthcare, compliance, or patient-facing items
+- If a deadline is explicitly stated, weight that heavily in priority assignment`;
+
 export async function summarize(settings, meeting, { signal } = {}) {
-  if (!settings.anthropicKey) throw new Error('Add your Claude API key in Settings first.');
-  const client = new Anthropic({ apiKey: settings.anthropicKey, dangerouslyAllowBrowser: true, maxRetries: 2 });
+  const client = new Anthropic({ apiKey: settings.anthropicKey, dangerouslyAllowBrowser: true });
+
   const names = meeting.speakerNames || {};
-  const roster = [...new Set(meeting.transcript.utterances.map((u) => u.speaker))]
-    .map((s) => `- ${names[s] || `Speaker ${s}`}`)
-    .join('\n');
-  const when = new Date(meeting.createdAt).toLocaleString();
-  const user = `Meeting: ${meeting.title || 'Untitled'}
-Recorded: ${when}
-${meeting.context ? `Context from the organizer: ${meeting.context}\n` : ''}Participants:
-${roster}
+  const tx = transcriptText(meeting.transcript.utterances, names);
+  const ctx = meeting.context ? `\n\nMeeting context: ${meeting.context}` : '';
 
-Transcript:
-${transcriptText(meeting.transcript.utterances, names)}`;
+  const prompt = `Analyze this meeting transcript and extract structured intelligence.${ctx}\n\n--- TRANSCRIPT ---\n${tx}\n--- END TRANSCRIPT ---`;
 
-  const stream = client.beta.messages.stream(
+  const msg = await client.messages.create(
     {
       model: settings.model || 'claude-opus-5-5',
       max_tokens: 32000,
-      betas: ['server-side-fallback-2026-07-01'],
-      fallbacks: 'default',
-      output_config: { effort: 'high', format: { type: 'json_schema', schema: SCHEMA } },
       system: SYSTEM,
-      messages: [{ role: 'user', content: user }],
+      messages: [{ role: 'user', content: prompt }],
+      betas: ['server-side-fallback-2026-07-01'],
+      output_config: {
+        effort: 'high',
+        format: { type: 'json_schema', schema: SCHEMA },
+      },
     },
     { signal },
   );
-  const msg = await stream.finalMessage();
 
-  if (msg.stop_reason === 'refusal') throw new Error('Claude declined to summarize this transcript.');
-  if (msg.stop_reason === 'max_tokens') throw new Error('The summary was cut off (transcript too long). Try a shorter recording.');
-  const text = msg.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
+  const raw = msg.content[0]?.text || msg.content[0]?.value || '';
   try {
-    return JSON.parse(text);
+    return JSON.parse(raw);
   } catch {
-    throw new Error('Could not read the summary returned by Claude. Please try again.');
+    throw new Error('Claude returned malformed JSON. Try regenerating the summary.');
   }
 }
 
 export function friendlyApiError(e) {
-  if (e instanceof Anthropic.AuthenticationError) return 'Claude API key was rejected. Check it in Settings.';
-  if (e instanceof Anthropic.RateLimitError) return 'Claude API rate limit reached. Wait a minute and retry.';
-  if (e instanceof Anthropic.APIConnectionError) return 'Could not reach the Claude API. Check your connection.';
-  if (e instanceof Anthropic.APIError) return `Claude API error ${e.status ?? ''}: ${e.message}`;
-  return e?.message || String(e);
+  if (e?.status === 401) return 'Invalid Claude API key. Check Settings.';
+  if (e?.status === 429) return 'Claude rate limit reached. Wait a moment and try again.';
+  if (e?.status === 400) return `Claude request error: ${e.message}`;
+  if (e?.status >= 500) return 'Claude service error. Try again shortly.';
+  if (e?.name === 'AbortError') return 'Summary cancelled.';
+  return e?.message || 'Unknown error from Claude API.';
 }
