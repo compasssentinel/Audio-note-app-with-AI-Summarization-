@@ -97,7 +97,15 @@ export async function summarize(settings, meeting, { signal } = {}) {
 
   const names = meeting.speakerNames || {};
   const tx = transcriptText(meeting.transcript.utterances, names);
-  const ctx = meeting.context ? `\n\nMeeting context: ${meeting.context}` : '';
+  const typeLabel = { group: 'Group meeting', '1on1': 'One-on-one meeting', solo: 'Solo debrief / dictation' }[meeting.meetingType];
+  const ctx = [
+    typeLabel && `Meeting type: ${typeLabel}`,
+    meeting.attendees && `Attendees: ${meeting.attendees}`,
+    meeting.context && `Meeting context: ${meeting.context}`,
+  ]
+    .filter(Boolean)
+    .map((l) => `\n\n${l}`)
+    .join('');
 
   const prompt = `Analyze this meeting transcript and extract structured intelligence.${ctx}\n\n--- TRANSCRIPT ---\n${tx}\n--- END TRANSCRIPT ---`;
 
