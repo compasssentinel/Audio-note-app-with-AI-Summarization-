@@ -223,7 +223,7 @@ function renderRecord() {
       <div class="rec-timer" id="clock">00:00</div>
       <div class="rec-status" id="status">Press the mic to begin recording</div>
       <canvas id="meter" height="40" aria-hidden="true"></canvas>
-      <label class="consent"><input type="checkbox" id="consent"> Everyone being recorded knows and agrees to it.</label>
+      <label class="consent" id="consent-wrap" ${defType === 'solo' ? 'hidden' : ''}><input type="checkbox" id="consent"> Everyone being recorded knows and agrees to it.</label>
       ${SR ? `<label class="consent"><input type="checkbox" id="live-on" ${settings.liveTranscript ? 'checked' : ''}> Show live transcript preview <small>(uses your browser's speech service)</small></label>` : ''}
       <div class="rec-controls"><button class="btn btn-danger" id="stop" disabled>⏹ Stop &amp; Process</button></div>
     </div>
@@ -246,6 +246,8 @@ function renderRecord() {
     attendees: $('#f-attendees')?.value.trim() || '',
     context: $('#f-context')?.value.trim() || '',
   });
+
+  $('#f-type').onchange = (e) => ($('#consent-wrap').hidden = e.target.value === 'solo');
 
   /* import / drop */
   const importFile = async (f) => {
@@ -390,7 +392,7 @@ function renderRecord() {
 
   mic.onclick = async () => {
     if (recorder.state === 'idle') {
-      if (!$('#consent').checked) return toast('Confirm that everyone agrees to be recorded.', 'err');
+      if ($('#f-type').value !== 'solo' && !$('#consent').checked) return toast('Confirm that everyone agrees to be recorded.', 'err');
       try {
         await recorder.start();
       } catch (e) {
@@ -406,6 +408,7 @@ function renderRecord() {
       mic.setAttribute('aria-label', 'Pause recording');
       $('#stop').disabled = false;
       $('#consent').disabled = true;
+      $('#f-type').disabled = true;
       if ($('#live-on')) $('#live-on').disabled = true;
       status.innerHTML = live;
       startLive();
