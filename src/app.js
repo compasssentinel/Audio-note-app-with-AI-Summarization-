@@ -186,6 +186,7 @@ function probeDuration(blob) {
 }
 
 /* ---------- record ---------- */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 function renderRecord() {
   current = null;
   chrome('record');
@@ -223,7 +224,14 @@ function renderRecord() {
       <div class="rec-status" id="status">Press the mic to begin recording</div>
       <canvas id="meter" height="40" aria-hidden="true"></canvas>
       <label class="consent"><input type="checkbox" id="consent"> Everyone being recorded knows and agrees to it.</label>
+      ${SR ? `<label class="consent"><input type="checkbox" id="live-on" ${settings.liveTranscript ? 'checked' : ''}> Show live transcript preview <small>(uses your browser's speech service)</small></label>` : ''}
       <div class="rec-controls"><button class="btn btn-danger" id="stop" disabled>⏹ Stop &amp; Process</button></div>
+    </div>
+
+    <div class="live-transcript" id="live" hidden>
+      <div class="lt-header"><span>🔴 Live Transcript Preview</span><button class="btn small ghost" id="lt-clear" type="button">Clear</button></div>
+      <div class="lt-body" id="lt-body">Listening…</div>
+      <div class="lt-note">Preview only and less accurate than the final transcript, which is produced after you press Stop &amp; Process.</div>
     </div>
 
     <label class="upload-zone" id="drop">
@@ -296,6 +304,64 @@ function renderRecord() {
 
   if (!supported) return;
 
+  /* live transcript preview (browser speech recognition; optional) */
+  let rec = null, wantLive = false, liveDead = false;
+  const liveFinal = [];
+  const ltBody = $('#lt-body');
+  const paintLive = (interim = '') => {
+    ltBody.innerHTML =
+      liveFinal.map((l) => `<p><span class="ts">${esc(l.t)}</span> ${esc(l.text)}</p>`).join('') +
+        (interim ? `<p class="interim">${esc(interim)}</p>` : '') || 'Listening…';
+    ltBody.scrollTop = ltBody.scrollHeight;
+  };
+  const startLive = () => {
+    if (!SR || !$('#live-on')?.checked || liveDead) return;
+    $('#live').hidden = false;
+    paintLive();
+    wantLive = true;
+    rec = new SR();
+    rec.continuous = true;
+    rec.interimResults = true;
+    rec.lang = !settings.language || settings.language === 'auto' ? navigator.language || 'en-US' : settings.language === 'en' ? 'en-US' : settings.language;
+    rec.onresult = (e) => {
+      let interim = '';
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const r = e.results[i];
+        if (r.isFinal) {
+          const text = r[0].transcript.trim();
+          if (text && recorder) liveFinal.push({ t: fmtTime(recorder.time() * 1000), text });
+        } else interim += r[0].transcript;
+      }
+      paintLive(interim);
+    };
+    rec.onerror = (e) => {
+      if (['not-allowed', 'service-not-allowed', 'audio-capture', 'language-not-supported'].includes(e.error)) {
+        liveDead = true;
+        wantLive = false;
+        ltBody.innerHTML += '<p class="interim">Live preview is unavailable on this device. Recording continues normally.</p>';
+      }
+    };
+    rec.onend = () => {
+      if (wantLive && recorder && recorder.state === 'recording') {
+        try { rec.start(); } catch { /* already started */ }
+      }
+    };
+    try { rec.start(); } catch { liveDead = true; }
+  };
+  const stopLive = () => {
+    wantLive = false;
+    try { rec?.stop(); } catch { /* not running */ }
+    rec = null;
+  };
+  $('#live-on') && ($('#live-on').onchange = (e) => {
+    settings.liveTranscript = e.target.checked;
+    saveSettings(settings);
+  });
+  $('#lt-clear').onclick = () => {
+    liveFinal.length = 0;
+    paintLive();
+  };
+
   let lastPush = 0;
   const draftId = uid();
   const createdAt = Date.now();
@@ -340,19 +406,23 @@ function renderRecord() {
       mic.setAttribute('aria-label', 'Pause recording');
       $('#stop').disabled = false;
       $('#consent').disabled = true;
+      if ($('#live-on')) $('#live-on').disabled = true;
       status.innerHTML = live;
+      startLive();
     } else if (recorder.state === 'recording') {
       recorder.pause();
       mic.classList.replace('recording', 'paused');
       zone.classList.remove('recording');
       mic.setAttribute('aria-label', 'Resume recording');
       status.textContent = 'Paused — press the mic to resume';
+      stopLive();
     } else if (recorder.state === 'paused') {
       recorder.resume();
       mic.classList.replace('paused', 'recording');
       zone.classList.add('recording');
       mic.setAttribute('aria-label', 'Pause recording');
       status.innerHTML = live;
+      startLive();
     }
   };
 
@@ -360,6 +430,7 @@ function renderRecord() {
     $('#stop').disabled = true;
     mic.disabled = true;
     status.textContent = 'Saving…';
+    stopLive();
     const meta = formMeta();
     const { blob, mime, duration } = await recorder.stop();
     recorder = null;
