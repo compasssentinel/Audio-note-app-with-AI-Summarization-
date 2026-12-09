@@ -112,7 +112,7 @@ export async function summarize(settings, meeting, { signal } = {}) {
   const msg = await client.messages.create(
     {
       model: settings.model || 'claude-opus-5-5',
-      max_tokens: 32000,
+      max_tokens: 16000,
       system: SYSTEM,
       messages: [{ role: 'user', content: prompt }],
       betas: ['server-side-fallback-2026-07-01'],
